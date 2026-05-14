@@ -1,0 +1,280 @@
+public class CartList {
+
+    private CartNode head;
+    private UndoStack stack = new UndoStack();
+
+    // Add item to cart
+    public void addItem(Product p, int qty) {
+
+        if (p == null || qty <= 0) {
+            System.out.println("Invalid item or quantity.");
+            return;
+        }
+
+        CartNode node = findItem(p.getId());
+
+        // If item already exists, just increase quantity
+        if (node != null) {
+            node.quantity += qty;
+        } else {
+
+            CartNode newNode = new CartNode(p, qty);
+
+            if (head == null) {
+                head = newNode;
+            } else {
+                CartNode temp = head;
+
+                while (temp.next != null) {
+                    temp = temp.next;
+                }
+
+                temp.next = newNode;
+            }
+        }
+
+        // record undo action
+        stack.push(new Action(p.getId(), qty));
+    }
+
+    // Find item in cart
+    public CartNode findItem(int productId) {
+
+        CartNode temp = head;
+
+        while (temp != null) {
+
+            if (temp.product.getId() == productId) {
+                return temp;
+            }
+
+            temp = temp.next;
+        }
+
+        return null;
+    }
+
+    // Remove item from cart completely
+    public void removeItem(int productId) {
+
+        CartNode temp = head;
+        CartNode prev = null;
+
+        while (temp != null) {
+
+            if (temp.product.getId() == productId) {
+
+                // restore stock
+                temp.product.setStock(
+                        temp.product.getStock() + temp.quantity
+                );
+
+                if (prev == null) {
+                    head = temp.next;
+                } else {
+                    prev.next = temp.next;
+                }
+
+                System.out.println("Item removed from cart.");
+                return;
+            }
+
+            prev = temp;
+            temp = temp.next;
+        }
+
+        System.out.println("Item not found in cart.");
+    }
+
+    // Remove node only (no stock restore)
+    private void removeNodeOnly(int productId) {
+
+        CartNode temp = head;
+        CartNode prev = null;
+
+        while (temp != null) {
+
+            if (temp.product.getId() == productId) {
+
+                if (prev == null) {
+                    head = temp.next;
+                } else {
+                    prev.next = temp.next;
+                }
+
+                return;
+            }
+
+            prev = temp;
+            temp = temp.next;
+        }
+    }
+
+    // Update quantity
+    public void updateQuantity(int productId, int newQty) {
+
+        CartNode node = findItem(productId);
+
+        if (node == null) {
+            System.out.println("Item not found in cart.");
+            return;
+        }
+
+        int oldQty = node.quantity;
+
+        // remove item if qty <= 0
+        if (newQty <= 0) {
+
+            node.product.setStock(
+                    node.product.getStock() + oldQty
+            );
+
+            removeNodeOnly(productId);
+
+            System.out.println("Item removed from cart.");
+            return;
+        }
+
+        // increase quantity
+        if (newQty > oldQty) {
+
+            int diff = newQty - oldQty;
+
+            if (node.product.getStock() >= diff) {
+
+                node.product.setStock(
+                        node.product.getStock() - diff
+                );
+
+                node.quantity = newQty;
+
+                System.out.println("Quantity updated.");
+
+            } else {
+                System.out.println("Insufficient stock.");
+            }
+
+        } else {
+
+            // decrease quantity
+            int diff = oldQty - newQty;
+
+            node.product.setStock(
+                    node.product.getStock() + diff
+            );
+
+            node.quantity = newQty;
+
+            System.out.println("Quantity updated.");
+        }
+    }
+
+    // Display cart
+    public void displayCart() {
+
+        if (head == null) {
+            System.out.println("Cart is empty.");
+            return;
+        }
+
+        System.out.println("\n========== CART ==========");
+        System.out.printf("%-15s %-5s %-10s %-10s\n",
+                "Name", "Qty", "Price", "Subtotal");
+
+        CartNode temp = head;
+
+        while (temp != null) {
+
+            double subtotal =
+                    temp.quantity * temp.product.getPrice();
+
+            System.out.printf(
+                    "%-15s %-5d RM%-8.2f RM%.2f\n",
+                    temp.product.getName(),
+                    temp.quantity,
+                    temp.product.getPrice(),
+                    subtotal
+            );
+
+            temp = temp.next;
+        }
+
+        System.out.println("-------------------------------------");
+        System.out.printf("Total: RM%.2f\n", calculateTotal());
+    }
+
+    // Calculate total
+    public double calculateTotal() {
+
+        double total = 0;
+
+        CartNode temp = head;
+
+        while (temp != null) {
+
+            total += temp.quantity * temp.product.getPrice();
+            temp = temp.next;
+        }
+
+        return total;
+    }
+
+    // Clear cart (restore stock)
+    public void clear() {
+
+        CartNode temp = head;
+
+        while (temp != null) {
+
+            temp.product.setStock(
+                    temp.product.getStock() + temp.quantity
+            );
+
+            temp = temp.next;
+        }
+
+        head = null;
+        stack.clear();
+
+        System.out.println("Cart cleared.");
+    }
+
+    // Checkout clear (NO stock restore)
+    public void checkoutClear() {
+        head = null;
+        stack.clear();
+    }
+
+    // Undo last action
+    public void undo() {
+
+        Action a = stack.pop();
+
+        if (a == null) {
+            System.out.println("Nothing to undo.");
+            return;
+        }
+
+        CartNode node = findItem(a.productId);
+
+        if (node != null) {
+
+            node.quantity -= a.quantity;
+
+            node.product.setStock(
+                    node.product.getStock() + a.quantity
+            );
+
+            if (node.quantity <= 0) {
+                removeNodeOnly(a.productId);
+            }
+
+            System.out.println("Undo successful.");
+        }
+    }
+
+    // Check empty
+    public boolean isEmpty() {
+        return head == null;
+    }
+}
